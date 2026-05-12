@@ -1,0 +1,2146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pendulum Physics Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=JetBrains+Mono:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CSS VARIABLES & RESET
+   ============================================================ */
+:root {
+  --bg-deep:       #020608;
+  --bg-panel:      rgba(6, 18, 24, 0.82);
+  --bg-card:       rgba(8, 26, 34, 0.75);
+  --bg-card2:      rgba(4, 16, 22, 0.90);
+  --border:        rgba(0, 229, 255, 0.12);
+  --border-bright: rgba(0, 229, 255, 0.35);
+  --cyan:          #00e5ff;
+  --cyan-dim:      rgba(0, 229, 255, 0.55);
+  --cyan-glow:     rgba(0, 229, 255, 0.18);
+  --green:         #39ff7a;
+  --amber:         #ffb300;
+  --red:           #ff4060;
+  --purple:        #b060ff;
+  --text-primary:  #d8eef4;
+  --text-secondary:#6a8fa0;
+  --text-accent:   #00e5ff;
+  --mono:         'JetBrains Mono', monospace;
+  --display:      'Orbitron', sans-serif;
+  --sans:         'Space Grotesk', sans-serif;
+  --radius:        8px;
+  --radius-lg:     14px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 13px; overflow-x: hidden; }
+body {
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: var(--mono);
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50% -20%, rgba(0,229,255,0.055) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 40% at 90% 80%, rgba(57,255,122,0.03) 0%, transparent 60%);
+}
+
+/* ============================================================
+   SCROLLBAR
+   ============================================================ */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+/* ============================================================
+   LAYOUT
+   ============================================================ */
+#app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  max-width: 1820px;
+  margin: 0 auto;
+  padding: 0 10px;
+}
+
+/* HEADER */
+#header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#header-left { display: flex; align-items: center; gap: 14px; }
+.logo-mark {
+  width: 38px; height: 38px;
+  border: 2px solid var(--cyan);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--display);
+  font-size: 14px;
+  color: var(--cyan);
+  text-shadow: 0 0 12px var(--cyan);
+  box-shadow: 0 0 16px var(--cyan-glow), inset 0 0 10px rgba(0,229,255,0.08);
+  flex-shrink: 0;
+}
+#header h1 {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+}
+#header h1 span { color: var(--cyan); text-shadow: 0 0 14px var(--cyan-dim); }
+.header-meta {
+  display: flex; gap: 18px; align-items: center;
+  font-size: 0.78rem; color: var(--text-secondary);
+}
+.hm-item { display: flex; align-items: center; gap: 6px; }
+.hm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 1.6s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+#fps-counter { font-family: var(--display); font-size: 0.78rem; color: var(--amber); }
+.header-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* MAIN GRID */
+#main {
+  display: grid;
+  grid-template-columns: 310px 1fr 340px;
+  gap: 10px;
+  padding: 10px 0;
+  align-items: start;
+  min-height: 0;
+}
+@media(max-width:1200px) { #main { grid-template-columns: 280px 1fr; } #right-panel { display: none; } }
+@media(max-width:760px)  { #main { grid-template-columns: 1fr; } #left-panel { order: 2; } #center-panel { order: 1; } }
+
+/* ============================================================
+   GLASS CARD
+   ============================================================ */
+.glass {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.glass-bright { border-color: var(--border-bright); }
+
+.panel-title {
+  font-family: var(--display);
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  color: var(--cyan);
+  text-transform: uppercase;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.panel-title .pt-icon { opacity: 0.7; font-size: 0.9em; }
+
+/* ============================================================
+   LEFT PANEL — CONTROLS
+   ============================================================ */
+#left-panel { display: flex; flex-direction: column; gap: 10px; }
+
+.ctrl-section { padding: 10px 14px 12px; }
+.ctrl-label {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  margin-top: 10px;
+}
+.ctrl-label:first-child { margin-top: 0; }
+.ctrl-row {
+  display: flex; align-items: center;
+  gap: 8px; margin-bottom: 8px;
+}
+.ctrl-row label {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  min-width: 84px;
+  line-height: 1.3;
+}
+.ctrl-row input[type=range] {
+  flex: 1; cursor: pointer; accent-color: var(--cyan);
+  height: 3px; border-radius: 2px;
+  background: linear-gradient(to right, var(--cyan) 0%, var(--cyan-dim) 100%);
+}
+.ctrl-val {
+  font-size: 0.72rem; color: var(--cyan);
+  min-width: 44px; text-align: right;
+  font-family: var(--mono);
+}
+.toggle-row {
+  display: flex; align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.72rem; color: var(--text-secondary);
+}
+.toggle {
+  width: 36px; height: 19px;
+  border-radius: 10px;
+  background: rgba(0,229,255,0.08);
+  border: 1px solid var(--border-bright);
+  cursor: pointer;
+  position: relative;
+  transition: background 0.3s;
+  flex-shrink: 0;
+}
+.toggle.on { background: rgba(0,229,255,0.28); }
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform 0.25s, background 0.25s;
+}
+.toggle.on::after { transform: translateX(17px); background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+
+/* Gravity presets */
+.preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 0 14px 12px;
+}
+.preset-btn {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  padding: 7px 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+}
+.preset-btn:hover, .preset-btn.active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: var(--cyan-glow);
+  box-shadow: 0 0 10px rgba(0,229,255,0.15);
+}
+
+/* ============================================================
+   CENTER PANEL
+   ============================================================ */
+#center-panel { display: flex; flex-direction: column; gap: 10px; }
+
+/* CANVAS WRAP */
+#sim-wrap {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-bright);
+  background: radial-gradient(ellipse 70% 70% at 50% 40%, rgba(0,229,255,0.035) 0%, var(--bg-deep) 80%);
+  aspect-ratio: 1/0.72;
+  box-shadow: 0 0 40px rgba(0,229,255,0.07), inset 0 0 60px rgba(0,0,0,0.4);
+}
+#sim-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+#sim-overlay {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+}
+.corner-badge {
+  position: absolute; top: 12px; left: 14px;
+  font-family: var(--display);
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  color: var(--cyan-dim);
+}
+.sim-time {
+  position: absolute; top: 12px; right: 14px;
+  font-family: var(--display);
+  font-size: 0.72rem;
+  color: var(--amber);
+  text-shadow: 0 0 10px rgba(255,179,0,0.5);
+}
+.sim-mode {
+  position: absolute; bottom: 12px; left: 14px;
+  font-size: 0.65rem;
+  color: var(--green);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.drag-hint {
+  position: absolute; bottom: 12px; right: 14px;
+  font-size: 0.62rem; color: var(--text-secondary);
+  opacity: 0.6;
+}
+
+/* CONTROL BUTTONS */
+#ctrl-btns {
+  display: flex; gap: 8px; padding: 0;
+  flex-wrap: wrap;
+}
+.btn {
+  font-family: var(--display);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-bright);
+  background: var(--bg-card2);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+  text-transform: uppercase;
+  flex: 1; min-width: 80px;
+}
+.btn:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-glow); box-shadow: 0 0 12px rgba(0,229,255,0.2); }
+.btn.active, .btn.btn-primary { border-color: var(--cyan); color: var(--cyan); background: rgba(0,229,255,0.12); box-shadow: 0 0 16px rgba(0,229,255,0.25); }
+.btn.btn-red { border-color: var(--red); color: var(--red); }
+.btn.btn-red:hover { background: rgba(255,64,96,0.12); box-shadow: 0 0 12px rgba(255,64,96,0.2); }
+.btn.btn-green { border-color: var(--green); color: var(--green); }
+.btn.btn-green:hover { background: rgba(57,255,122,0.12); }
+
+/* PHYSICS DATA GRID */
+#phys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 7px;
+  padding: 10px;
+}
+.data-card {
+  background: var(--bg-card2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  transition: border-color 0.3s;
+}
+.data-card:hover { border-color: var(--border-bright); }
+.dc-label {
+  font-size: 0.6rem;
+  color: var(--text-secondary);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  display: flex; align-items: center; gap: 5px;
+}
+.dc-label .dc-unit {
+  color: rgba(100,150,170,0.55);
+  font-size: 0.55rem;
+}
+.dc-val {
+  font-family: var(--display);
+  font-size: 0.88rem;
+  color: var(--cyan);
+  text-shadow: 0 0 10px rgba(0,229,255,0.4);
+  line-height: 1.2;
+  transition: color 0.15s;
+}
+.dc-val.up   { color: var(--green); text-shadow: 0 0 10px rgba(57,255,122,0.4); }
+.dc-val.down { color: var(--red);   text-shadow: 0 0 10px rgba(255,64,96,0.4); }
+.dc-diff {
+  font-size: 0.62rem;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  display: flex; gap: 6px;
+}
+.dc-diff .diff-pos { color: var(--green); }
+.dc-diff .diff-neg { color: var(--red); }
+.dc-minmax {
+  font-size: 0.58rem;
+  color: rgba(100,150,160,0.5);
+  margin-top: 2px;
+}
+
+/* EQUATIONS PANEL */
+#eq-panel { padding: 10px 14px 12px; }
+.eq-row {
+  display: flex; align-items: flex-start;
+  gap: 10px; margin-bottom: 7px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+.eq-name {
+  color: var(--text-secondary);
+  min-width: 96px;
+  font-size: 0.65rem;
+  padding-top: 1px;
+  flex-shrink: 0;
+}
+.eq-val {
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  flex: 1;
+  word-break: break-all;
+}
+.eq-val span.hl { color: var(--cyan); font-weight: 600; }
+.eq-val span.hl2 { color: var(--amber); }
+.eq-val span.hl3 { color: var(--green); }
+
+/* ============================================================
+   RIGHT PANEL — GRAPHS
+   ============================================================ */
+#right-panel { display: flex; flex-direction: column; gap: 10px; }
+
+.graph-card { overflow: hidden; }
+.graph-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.graph-title {
+  font-family: var(--display);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  color: var(--cyan-dim);
+  text-transform: uppercase;
+}
+.graph-btns { display: flex; gap: 5px; }
+.gbtn {
+  font-size: 0.58rem; padding: 3px 7px;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: transparent; color: var(--text-secondary);
+  cursor: pointer; font-family: var(--mono); letter-spacing: 0.06em;
+  transition: all 0.2s;
+}
+.gbtn:hover { border-color: var(--cyan-dim); color: var(--cyan); }
+canvas.graph-canvas {
+  display: block; width: 100%;
+  background: transparent;
+}
+
+/* PHASE SPACE */
+#phase-canvas { display: block; width: 100%; background: transparent; }
+
+/* ============================================================
+   FOOTER / STATUS BAR
+   ============================================================ */
+#footer {
+  border-top: 1px solid var(--border);
+  padding: 8px 4px;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 0.65rem;
+  color: var(--text-secondary);
+  align-items: center;
+}
+.fb { display: flex; align-items: center; gap: 5px; }
+.fb span { color: var(--cyan); font-family: var(--mono); }
+
+/* TOOLTIP */
+.tooltip {
+  position: fixed; z-index: 999;
+  background: rgba(4,16,22,0.97);
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.65rem;
+  color: var(--text-primary);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  max-width: 200px;
+  line-height: 1.5;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+}
+.tooltip.show { opacity: 1; }
+
+/* MODAL */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(2,6,8,0.85);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.25s;
+}
+.modal-overlay.show { opacity: 1; pointer-events: all; }
+.modal-box {
+  background: var(--bg-card2);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  max-width: 520px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.modal-title {
+  font-family: var(--display);
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+  margin-bottom: 16px;
+}
+.modal-body {
+  font-size: 0.72rem;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+.modal-body h4 { color: var(--text-primary); margin: 10px 0 4px; font-size: 0.75rem; }
+.modal-body .formula {
+  background: rgba(0,229,255,0.06);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 6px 0;
+  font-family: var(--mono);
+  color: var(--cyan-dim);
+  font-size: 0.7rem;
+}
+.modal-close {
+  margin-top: 16px;
+}
+
+/* TIMELINE SCRUBBER */
+#scrubber-wrap {
+  padding: 8px 14px 10px;
+}
+#scrubber-label {
+  font-size: 0.62rem;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+  display: flex; justify-content: space-between;
+}
+#scrubber {
+  width: 100%; cursor: pointer;
+  accent-color: var(--amber);
+}
+
+/* MULTI-PENDULUM LIST */
+.mp-list {
+  padding: 0 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mp-item {
+  display: flex; align-items: center;
+  gap: 8px;
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+}
+.mp-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.mp-info { flex: 1; }
+.mp-remove {
+  font-size: 0.6rem; color: var(--red);
+  cursor: pointer; padding: 2px 5px;
+  border: 1px solid rgba(255,64,96,0.3);
+  border-radius: 3px;
+  background: transparent;
+  transition: all 0.2s;
+}
+.mp-remove:hover { background: rgba(255,64,96,0.12); }
+
+/* ANGLE INDICATOR ARC */
+.angle-badge {
+  position: absolute;
+  bottom: 44px; left: 14px;
+  font-size: 0.65rem;
+  color: var(--amber);
+  font-family: var(--display);
+}
+
+/* Animated glow ring */
+@keyframes ring-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(0,229,255,0.3); }
+  70%  { box-shadow: 0 0 0 10px rgba(0,229,255,0); }
+  100% { box-shadow: 0 0 0 0 rgba(0,229,255,0); }
+}
+.glow-ring { animation: ring-pulse 2s infinite; }
+
+/* Neon separator */
+.neon-sep {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cyan-dim), transparent);
+  margin: 6px 0;
+  opacity: 0.4;
+}
+
+/* Scrollable section */
+.scrollable { overflow-y: auto; max-height: 320px; }
+
+/* number highlight blink */
+@keyframes val-blink {
+  0%   { opacity: 1; }
+  40%  { opacity: 0.3; }
+  100% { opacity: 1; }
+}
+.val-changed { animation: val-blink 0.35s ease; }
+
+/* export feedback */
+.export-flash {
+  position: fixed; bottom: 40px; right: 40px; z-index: 999;
+  background: rgba(57,255,122,0.12);
+  border: 1px solid var(--green);
+  border-radius: 8px; padding: 10px 18px;
+  font-size: 0.72rem; color: var(--green);
+  opacity: 0; transition: opacity 0.3s;
+  pointer-events: none;
+}
+.export-flash.show { opacity: 1; }
+
+/* Fullscreen fix */
+:-webkit-full-screen #sim-wrap { aspect-ratio: unset; height: 100vh; }
+:-moz-full-screen #sim-wrap { aspect-ratio: unset; height: 100vh; }
+:fullscreen #sim-wrap { aspect-ratio: unset; height: 100vh; }
+
+</style>
+</head>
+<body>
+
+<!-- TOOLTIP -->
+<div class="tooltip" id="tooltip"></div>
+
+<!-- EXPORT FLASH -->
+<div class="export-flash" id="export-flash">✓ Exported successfully</div>
+
+<!-- HARMONIC MODAL -->
+<div class="modal-overlay" id="harmonic-modal">
+  <div class="modal-box">
+    <div class="modal-title">⟨ Harmonic Motion & Physics Reference ⟩</div>
+    <div class="modal-body">
+      <h4>Pendulum Equation of Motion</h4>
+      <div class="formula">d²θ/dt² = -(g/L)·sin(θ) - b·(dθ/dt)</div>
+      <p>The pendulum follows a second-order ODE. For small angles, sin(θ) ≈ θ, yielding simple harmonic motion.</p>
+
+      <h4>Small-Angle Approximation</h4>
+      <div class="formula">θ(t) = θ₀·cos(ωt + φ)&nbsp;&nbsp;|&nbsp;&nbsp;ω = √(g/L)</div>
+
+      <h4>Period & Frequency</h4>
+      <div class="formula">T = 2π√(L/g)&nbsp;&nbsp;|&nbsp;&nbsp;f = 1/T</div>
+
+      <h4>Energy</h4>
+      <div class="formula">KE = ½·m·L²·(dθ/dt)²</div>
+      <div class="formula">PE = m·g·L·(1 − cos θ)</div>
+      <div class="formula">E_total = KE + PE</div>
+
+      <h4>Tension</h4>
+      <div class="formula">T = m·(g·cos θ + L·(dθ/dt)²)</div>
+
+      <h4>Numerical Integration (RK4)</h4>
+      <p>The simulation uses 4th-order Runge-Kutta for accurate integration of the non-linear ODE, avoiding energy drift common in Euler methods.</p>
+
+      <h4>Damping</h4>
+      <div class="formula">Q-factor = √(mLg) / b</div>
+      <p>Higher damping decreases amplitude exponentially. The envelope follows: θ_max(t) = θ₀·e^(-bt/2m)</p>
+
+      <h4>Air Resistance</h4>
+      <div class="formula">F_drag = -½·ρ·C_d·A·v²</div>
+      <p>Modeled as a velocity-squared drag term opposing motion.</p>
+    </div>
+    <button class="btn modal-close" onclick="document.getElementById('harmonic-modal').classList.remove('show')">CLOSE</button>
+  </div>
+</div>
+
+<!-- ============================================================
+     MAIN APP
+     ============================================================ -->
+<div id="app">
+
+  <!-- HEADER -->
+  <header id="header">
+    <div id="header-left">
+      <div class="logo-mark">PΦ</div>
+      <h1><span>PENDULUM</span> PHYSICS SIMULATOR</h1>
+    </div>
+    <div class="header-meta">
+      <div class="hm-item"><div class="hm-dot"></div> LIVE</div>
+      <div class="hm-item">FPS: <span id="fps-counter">—</span></div>
+      <div class="hm-item" id="hm-mode">MODE: NORMAL</div>
+    </div>
+    <div class="header-btns">
+      <button class="btn" onclick="showModal()">THEORY</button>
+      <button class="btn" id="btn-fullscreen" onclick="toggleFullscreen()">FULLSCREEN</button>
+      <button class="btn btn-green" onclick="exportCSV()">EXPORT CSV</button>
+      <button class="btn" onclick="exportGraph()">EXPORT GRAPH</button>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main id="main">
+
+    <!-- ====== LEFT PANEL ====== -->
+    <div id="left-panel">
+
+      <!-- SIMULATION CONTROLS -->
+      <div class="glass">
+        <div class="panel-title"><span class="pt-icon">⚙</span> PARAMETERS</div>
+        <div class="ctrl-section">
+          <div class="ctrl-label">Pendulum</div>
+          <div class="ctrl-row" data-tip="Length of the pendulum rod (0.1–5 m)">
+            <label>Length (m)</label>
+            <input type="range" id="sl-length" min="0.1" max="5" step="0.01" value="1.5">
+            <span class="ctrl-val" id="vl-length">1.50</span>
+          </div>
+          <div class="ctrl-row" data-tip="Mass of the bob (0.05–5 kg)">
+            <label>Mass (kg)</label>
+            <input type="range" id="sl-mass" min="0.05" max="5" step="0.01" value="1">
+            <span class="ctrl-val" id="vl-mass">1.00</span>
+          </div>
+          <div class="ctrl-row" data-tip="Initial release angle in degrees (−170° to 170°)">
+            <label>Init Angle (°)</label>
+            <input type="range" id="sl-angle" min="-170" max="170" step="0.5" value="30">
+            <span class="ctrl-val" id="vl-angle">30.0°</span>
+          </div>
+
+          <div class="neon-sep"></div>
+          <div class="ctrl-label">Environment</div>
+          <div class="ctrl-row" data-tip="Gravitational acceleration (0.1–30 m/s²)">
+            <label>Gravity (m/s²)</label>
+            <input type="range" id="sl-gravity" min="0.1" max="30" step="0.01" value="9.81">
+            <span class="ctrl-val" id="vl-gravity">9.81</span>
+          </div>
+          <div class="ctrl-row" data-tip="Damping coefficient — energy lost per oscillation">
+            <label>Damping</label>
+            <input type="range" id="sl-damping" min="0" max="2" step="0.001" value="0.05">
+            <span class="ctrl-val" id="vl-damping">0.050</span>
+          </div>
+          <div class="ctrl-row" data-tip="Air resistance coefficient (drag)">
+            <label>Air Resist.</label>
+            <input type="range" id="sl-airres" min="0" max="0.5" step="0.001" value="0.01">
+            <span class="ctrl-val" id="vl-airres">0.010</span>
+          </div>
+
+          <div class="neon-sep"></div>
+          <div class="ctrl-label">Simulation</div>
+          <div class="ctrl-row" data-tip="Playback speed multiplier (0.01× to 5×)">
+            <label>Speed ×</label>
+            <input type="range" id="sl-speed" min="0.01" max="5" step="0.01" value="1">
+            <span class="ctrl-val" id="vl-speed">1.00×</span>
+          </div>
+          <div class="ctrl-row" data-tip="Time scale factor for ultra slow-motion">
+            <label>Time Scale</label>
+            <input type="range" id="sl-timescale" min="0.01" max="3" step="0.01" value="1">
+            <span class="ctrl-val" id="vl-timescale">1.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- GRAVITY PRESETS -->
+      <div class="glass">
+        <div class="panel-title"><span class="pt-icon">🌍</span> GRAVITY PRESETS</div>
+        <div class="preset-grid">
+          <button class="preset-btn active" id="preset-earth"   onclick="setPreset('earth')">🌍 Earth<br>9.81 m/s²</button>
+          <button class="preset-btn"         id="preset-moon"   onclick="setPreset('moon')">🌕 Moon<br>1.62 m/s²</button>
+          <button class="preset-btn"         id="preset-mars"   onclick="setPreset('mars')">🔴 Mars<br>3.72 m/s²</button>
+          <button class="preset-btn"         id="preset-jupiter"onclick="setPreset('jupiter')">🪐 Jupiter<br>24.79 m/s²</button>
+          <button class="preset-btn"         id="preset-sun"    onclick="setPreset('sun')">☀️ Sun<br>274 m/s²</button>
+          <button class="preset-btn"         id="preset-space"  onclick="setPreset('space')">✨ Zero-G<br>0.001 m/s²</button>
+        </div>
+      </div>
+
+      <!-- TOGGLES -->
+      <div class="glass">
+        <div class="panel-title"><span class="pt-icon">◈</span> MODES</div>
+        <div class="ctrl-section" style="padding-top:8px">
+          <div class="toggle-row"><span data-tip="Small angle approx: sin(θ)≈θ for |θ|&lt;15°">Small-Angle Approx</span><div class="toggle" id="tog-smallangle" onclick="toggleOpt('smallangle')"></div></div>
+          <div class="toggle-row"><span data-tip="Show undamped overlay for comparison">Show Ideal Overlay</span><div class="toggle" id="tog-ideal" onclick="toggleOpt('ideal')"></div></div>
+          <div class="toggle-row"><span data-tip="Multi-pendulum chaos mode (adds extra pendulum)">Multi-Pendulum</span><div class="toggle" id="tog-multi" onclick="toggleOpt('multi')"></div></div>
+          <div class="toggle-row"><span data-tip="Double pendulum: chaotic attached pendulum">Double Pendulum</span><div class="toggle" id="tog-double" onclick="toggleOpt('double')"></div></div>
+          <div class="toggle-row"><span data-tip="Show energy conservation trace">Energy Trace</span><div class="toggle on" id="tog-etrace" onclick="toggleOpt('etrace')"></div></div>
+          <div class="toggle-row"><span data-tip="Show velocity vector on bob">Velocity Vector</span><div class="toggle on" id="tog-vvec" onclick="toggleOpt('vvec')"></div></div>
+          <div class="toggle-row"><span data-tip="Audio click on zero crossing">Audio Feedback</span><div class="toggle" id="tog-audio" onclick="toggleOpt('audio')"></div></div>
+          <div class="toggle-row"><span data-tip="Show pendulum trail">Trail</span><div class="toggle on" id="tog-trail" onclick="toggleOpt('trail')"></div></div>
+        </div>
+      </div>
+
+      <!-- TIMELINE SCRUBBER -->
+      <div class="glass">
+        <div class="panel-title"><span class="pt-icon">⏱</span> TIMELINE</div>
+        <div id="scrubber-wrap">
+          <div id="scrubber-label">
+            <span>History scrub</span><span id="scrub-time">0.00 s</span>
+          </div>
+          <input type="range" id="scrubber" min="0" max="100" value="100" step="0.1">
+        </div>
+      </div>
+
+    </div> <!-- /left-panel -->
+
+    <!-- ====== CENTER PANEL ====== -->
+    <div id="center-panel">
+
+      <!-- SIMULATION CANVAS -->
+      <div id="sim-wrap" class="glass-bright">
+        <canvas id="sim-canvas"></canvas>
+        <div id="sim-overlay">
+          <div class="corner-badge">PENDULUM SIM v2.0</div>
+          <div class="sim-time" id="sim-time">t = 0.000 s</div>
+          <div class="sim-mode" id="sim-mode-badge">▶ RUNNING</div>
+          <div class="angle-badge" id="angle-badge">θ = 0.000°</div>
+          <div class="drag-hint">DRAG BOB TO REPOSITION</div>
+        </div>
+      </div>
+
+      <!-- PLAYBACK CONTROLS -->
+      <div class="glass" style="padding:10px">
+        <div id="ctrl-btns">
+          <button class="btn btn-primary active" id="btn-play" onclick="togglePlay()">⏸ PAUSE</button>
+          <button class="btn btn-red" onclick="resetSim()">↺ RESET</button>
+          <button class="btn" onclick="setSlow(0.1)">0.1×</button>
+          <button class="btn" onclick="setSlow(0.25)">0.25×</button>
+          <button class="btn" onclick="setSlow(0.5)">0.5×</button>
+          <button class="btn" onclick="setSlow(1)">1×</button>
+          <button class="btn" onclick="setSlow(2)">2×</button>
+          <button class="btn" onclick="clearGraphs()">CLR GRAPHS</button>
+        </div>
+      </div>
+
+      <!-- LIVE EQUATIONS -->
+      <div class="glass">
+        <div class="panel-title"><span class="pt-icon">∑</span> LIVE EQUATIONS</div>
+        <div id="eq-panel">
+          <div class="eq-row">
+            <div class="eq-name">EOM:</div>
+            <div class="eq-val" id="eq-eom">d²θ/dt² = ...</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">θ(t):</div>
+            <div class="eq-val" id="eq-theta">—</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">sin(θ) / cos(θ):</div>
+            <div class="eq-val" id="eq-sincos">—</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">Period T:</div>
+            <div class="eq-val" id="eq-period">—</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">KE / PE / E:</div>
+            <div class="eq-val" id="eq-energy">—</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">Power:</div>
+            <div class="eq-val" id="eq-power">—</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">Tension:</div>
+            <div class="eq-val" id="eq-tension">—</div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-name">RK4 step:</div>
+            <div class="eq-val" id="eq-rk4" style="font-size:0.62rem;color:var(--text-secondary)">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PHYSICS DATA -->
+      <div class="glass">
+        <div class="panel-title"><span class="pt-icon">◉</span> REAL-TIME PHYSICS DATA</div>
+        <div id="phys-grid">
+          <!-- Cards injected by JS -->
+        </div>
+      </div>
+
+    </div> <!-- /center-panel -->
+
+    <!-- ====== RIGHT PANEL ====== -->
+    <div id="right-panel">
+
+      <!-- GRAPHS -->
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">ANGLE vs TIME</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-angle')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-angle')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-angle" height="80"></canvas>
+      </div>
+
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">ANGULAR VELOCITY vs TIME</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-omega')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-omega')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-omega" height="80"></canvas>
+      </div>
+
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">ENERGY vs TIME</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-energy')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-energy')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-energy" height="90"></canvas>
+      </div>
+
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">POWER vs TIME</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-power')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-power')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-power" height="70"></canvas>
+      </div>
+
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">PHASE SPACE (θ vs ω)</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-phase')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-phase')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-phase" height="130"></canvas>
+      </div>
+
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">SIN/COS WAVE</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-wave')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-wave')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-wave" height="80"></canvas>
+      </div>
+
+      <div class="glass graph-card">
+        <div class="graph-header">
+          <div class="graph-title">WORK DONE vs TIME</div>
+          <div class="graph-btns">
+            <button class="gbtn" onclick="clearGraph('g-work')">CLR</button>
+            <button class="gbtn" onclick="freezeGraph('g-work')">FREEZE</button>
+          </div>
+        </div>
+        <canvas class="graph-canvas" id="g-work" height="70"></canvas>
+      </div>
+
+    </div> <!-- /right-panel -->
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer id="footer">
+    <div class="fb">STEP: <span id="f-step">0.000</span>ms</div>
+    <div class="fb">SIM-T: <span id="f-simt">0.000</span>s</div>
+    <div class="fb">WALL-T: <span id="f-wallt">0.000</span>s</div>
+    <div class="fb">FRAMES: <span id="f-frames">0</span></div>
+    <div class="fb">RK4 ERR: <span id="f-rkerr">~0</span></div>
+    <div class="fb">DAMPING-Q: <span id="f-qfactor">∞</span></div>
+    <div class="fb" style="margin-left:auto">© PENDULUM SIM 2026 | RUNGE-KUTTA 4 INTEGRATION</div>
+  </footer>
+
+</div> <!-- /app -->
+
+
+<script>
+/* ================================================================
+   PENDULUM PHYSICS SIMULATOR
+   - RK4 numerical integration
+   - Full physics pipeline
+   - Multi-graph visualization
+   - Interactive dragging
+   ================================================================ */
+
+'use strict';
+
+// ── State ─────────────────────────────────────────────────────────
+const S = {
+  // Pendulum params
+  L: 1.5,      // length (m)
+  m: 1.0,      // mass (kg)
+  g: 9.81,     // gravity (m/s²)
+  b: 0.05,     // damping
+  ar: 0.01,    // air resistance
+  theta0: Math.PI / 6, // initial angle (30°)
+
+  // State variables
+  theta: Math.PI / 6,  // angle (rad)
+  omega: 0,            // angular velocity (rad/s)
+
+  // Ideal (undamped) overlay
+  theta_ideal: Math.PI / 6,
+  omega_ideal: 0,
+
+  // Double pendulum state
+  theta2: Math.PI / 4,
+  omega2: 0,
+  L2: 0.8,
+  m2: 0.5,
+
+  // Simulation control
+  running: true,
+  speed: 1,
+  timeScale: 1,
+  simTime: 0,
+  wallStart: null,
+  wallTime: 0,
+  frameCount: 0,
+  lastTimestamp: null,
+
+  // Options
+  opts: {
+    smallangle: false,
+    ideal: false,
+    multi: false,
+    double: false,
+    etrace: true,
+    vvec: true,
+    audio: false,
+    trail: true,
+  },
+
+  // History (for scrubber)
+  history: [],
+  maxHistory: 3000,
+  scrubbing: false,
+
+  // Drag state
+  dragging: false,
+  dragTheta: 0,
+
+  // Multi-pendulums
+  extras: [],
+
+  // Previous values for diff
+  prev: {},
+
+  // Min/max tracking
+  minmax: {},
+
+  // Work
+  workDone: 0,
+  prevKE: 0,
+};
+
+// ── Data cards config ─────────────────────────────────────────────
+const CARDS = [
+  { id:'KE',     label:'Kin. Energy',   unit:'J',      color:'#00e5ff' },
+  { id:'PE',     label:'Pot. Energy',   unit:'J',      color:'#39ff7a' },
+  { id:'E',      label:'Total Energy',  unit:'J',      color:'#ffb300' },
+  { id:'P',      label:'Inst. Power',   unit:'W',      color:'#b060ff' },
+  { id:'W',      label:'Work Done',     unit:'J',      color:'#ff4060' },
+  { id:'v',      label:'Velocity',      unit:'m/s',    color:'#00e5ff' },
+  { id:'omega',  label:'Angular Vel.',  unit:'rad/s',  color:'#39ff7a' },
+  { id:'alpha',  label:'Angular Acc.',  unit:'rad/s²', color:'#ffb300' },
+  { id:'disp',   label:'Displacement',  unit:'m',      color:'#b060ff' },
+  { id:'freq',   label:'Frequency',     unit:'Hz',     color:'#00e5ff' },
+  { id:'period', label:'Period',        unit:'s',      color:'#39ff7a' },
+  { id:'mom',    label:'Momentum',      unit:'kg·m/s', color:'#ffb300' },
+  { id:'tension',label:'Tension',       unit:'N',      color:'#ff4060' },
+  { id:'theta',  label:'Angle',         unit:'°',      color:'#b060ff' },
+];
+
+// ── Graph buffers ─────────────────────────────────────────────────
+const MAX_PTS = 800;
+const GRAPHS = {
+  'g-angle':  { data: [],           frozen: false },
+  'g-omega':  { data: [],           frozen: false },
+  'g-energy': { data: [],           frozen: false },
+  'g-power':  { data: [],           frozen: false },
+  'g-phase':  { data: [],           frozen: false },
+  'g-wave':   { data: [],           frozen: false },
+  'g-work':   { data: [],           frozen: false },
+};
+
+// ── FPS tracking ──────────────────────────────────────────────────
+let fpsArr = [], lastFpsTime = 0;
+
+// ── Trail ─────────────────────────────────────────────────────────
+let trail = [];
+const MAX_TRAIL = 120;
+
+// ── Audio ─────────────────────────────────────────────────────────
+let audioCtx = null;
+let lastAudioTheta = 0;
+
+// ── Canvas ────────────────────────────────────────────────────────
+const simCanvas = document.getElementById('sim-canvas');
+const simCtx    = simCanvas.getContext('2d');
+
+// ================================================================
+//   INIT
+// ================================================================
+function init() {
+  buildCards();
+  initSliders();
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  initDrag();
+  initTooltips();
+  requestAnimationFrame(loop);
+}
+
+// ── Build physics data cards ──────────────────────────────────────
+function buildCards() {
+  const grid = document.getElementById('phys-grid');
+  grid.innerHTML = '';
+  CARDS.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'data-card';
+    el.id = 'card-' + c.id;
+    el.innerHTML = `
+      <div class="dc-label" style="color:${c.color}88">${c.label} <span class="dc-unit">${c.unit}</span></div>
+      <div class="dc-val" id="dcv-${c.id}" style="color:${c.color}">—</div>
+      <div class="dc-diff" id="dcd-${c.id}"></div>
+      <div class="dc-minmax" id="dcm-${c.id}"></div>
+    `;
+    grid.appendChild(el);
+    S.minmax[c.id] = { min: Infinity, max: -Infinity };
+  });
+}
+
+// ── Slider wiring ─────────────────────────────────────────────────
+function initSliders() {
+  const sliders = [
+    ['sl-length',    'vl-length',    v => { S.L  = +v; return (+v).toFixed(2); }],
+    ['sl-mass',      'vl-mass',      v => { S.m  = +v; return (+v).toFixed(2); }],
+    ['sl-angle',     'vl-angle',     v => { S.theta0 = +v * Math.PI/180; return (+v).toFixed(1)+'°'; }],
+    ['sl-gravity',   'vl-gravity',   v => { S.g  = +v; return (+v).toFixed(2); }],
+    ['sl-damping',   'vl-damping',   v => { S.b  = +v; return (+v).toFixed(3); }],
+    ['sl-airres',    'vl-airres',    v => { S.ar = +v; return (+v).toFixed(3); }],
+    ['sl-speed',     'vl-speed',     v => { S.speed = +v; return (+v).toFixed(2)+'×'; }],
+    ['sl-timescale', 'vl-timescale', v => { S.timeScale = +v; return (+v).toFixed(2); }],
+  ];
+  sliders.forEach(([sid, vid, fn]) => {
+    const sl = document.getElementById(sid);
+    const vl = document.getElementById(vid);
+    sl.addEventListener('input', () => { vl.textContent = fn(sl.value); });
+    vl.textContent = fn(sl.value);
+  });
+}
+
+// ================================================================
+//   PHYSICS — RK4 INTEGRATION
+// ================================================================
+
+/**
+ * Angular acceleration (second derivative of theta)
+ * θ'' = -(g/L)·F(θ) - b/m·θ' - ar/m·|θ'|·θ'
+ * F(θ) = sin(θ)   [or θ for small-angle approx]
+ */
+function angAcc(theta, omega) {
+  const sinTh = S.opts.smallangle ? theta : Math.sin(theta);
+  const grav  = -(S.g / S.L) * sinTh;
+  const damp  = -(S.b / S.m) * omega;
+  const drag  = -(S.ar / S.m) * Math.abs(omega) * omega;
+  return grav + damp + drag;
+}
+
+/**
+ * RK4 step for [theta, omega]
+ */
+function rk4(theta, omega, dt) {
+  const k1t = omega;
+  const k1o = angAcc(theta, omega);
+
+  const k2t = omega + 0.5 * dt * k1o;
+  const k2o = angAcc(theta + 0.5 * dt * k1t, omega + 0.5 * dt * k1o);
+
+  const k3t = omega + 0.5 * dt * k2o;
+  const k3o = angAcc(theta + 0.5 * dt * k2t, omega + 0.5 * dt * k2o);
+
+  const k4t = omega + dt * k3o;
+  const k4o = angAcc(theta + dt * k3t, omega + dt * k3o);
+
+  const dTheta = (dt / 6) * (k1t + 2*k2t + 2*k3t + k4t);
+  const dOmega = (dt / 6) * (k1o + 2*k2o + 2*k3o + k4o);
+  return [ theta + dTheta, omega + dOmega ];
+}
+
+/**
+ * Ideal (undamped) RK4 — no damping/drag
+ */
+function angAccIdeal(theta, omega) {
+  return -(S.g / S.L) * Math.sin(theta);
+}
+function rk4Ideal(theta, omega, dt) {
+  const k1t = omega, k1o = angAccIdeal(theta, omega);
+  const k2t = omega + .5*dt*k1o, k2o = angAccIdeal(theta + .5*dt*k1t, omega + .5*dt*k1o);
+  const k3t = omega + .5*dt*k2o, k3o = angAccIdeal(theta + .5*dt*k2t, omega + .5*dt*k2o);
+  const k4t = omega +    dt*k3o, k4o = angAccIdeal(theta +    dt*k3t, omega +    dt*k3o);
+  return [ theta+(dt/6)*(k1t+2*k2t+2*k3t+k4t), omega+(dt/6)*(k1o+2*k2o+2*k3o+k4o) ];
+}
+
+/**
+ * Double pendulum angular accelerations
+ */
+function doublePendAcc(t1, o1, t2, o2) {
+  const { L, m: m1, g } = S, L2 = S.L2, m2 = S.m2;
+  const dt = t2 - t1;
+  const denom1 = (m1 + m2) * L  - m2 * L  * Math.cos(dt) * Math.cos(dt);
+  const denom2 = (L2 / L) * denom1;
+
+  const a1 = ( m2 * L  * o1*o1 * Math.sin(dt) * Math.cos(dt)
+             + m2 * g  * Math.sin(t2) * Math.cos(dt)
+             + m2 * L2 * o2*o2 * Math.sin(dt)
+             - (m1+m2)* g  * Math.sin(t1) ) / denom1;
+
+  const a2 = (-(m1+m2)* L  * o1*o1 * Math.sin(dt) * Math.cos(dt)  /* wait, simplified */
+              -(m1+m2)* g  * Math.sin(t2) * Math.cos(dt) // simplified version
+              + (m1+m2)*(L * o1*o1 * Math.sin(dt) - g * Math.sin(t2)) ) / denom2;
+  // Use proper Lagrangian double-pendulum equations:
+  const A = (m1+m2)*L, B = m2*L2*Math.cos(dt), C = m2*L*Math.cos(dt), D = m2*L2;
+  const E1 = -m2*L2*o2*o2*Math.sin(dt) - (m1+m2)*g*Math.sin(t1);
+  const E2 =  m2*L *o1*o1*Math.sin(dt) - m2*g*Math.sin(t2);
+  const det = A*D - B*C;
+  return [ (E1*D - E2*B)/det, (A*E2 - C*E1)/det ];
+}
+
+/**
+ * Compute all derived physics quantities
+ */
+function calcPhysics(theta, omega) {
+  const L = S.L, m = S.m, g = S.g;
+  const v     = L * Math.abs(omega);
+  const KE    = 0.5 * m * L*L * omega*omega;
+  const PE    = m * g * L * (1 - Math.cos(theta));
+  const E     = KE + PE;
+  const alpha = angAcc(theta, omega);
+  const disp  = L * Math.sin(theta);
+  const period= 2 * Math.PI * Math.sqrt(L / g);
+  const freq  = 1 / period;
+  const mom   = m * v;
+  const tension = m * (g * Math.cos(theta) + L * omega*omega);
+
+  // Power = torque × omega = -m*g*L*sin(θ)*omega  (gravity component)
+  const torque = -m * g * L * Math.sin(theta);
+  const power  = torque * omega;
+
+  // Work done (incremental, tracked in S.workDone)
+  return { KE, PE, E, alpha, v, omega, disp, period, freq, mom, tension, power,
+           theta: theta * 180/Math.PI };
+}
+
+// ================================================================
+//   MAIN LOOP
+// ================================================================
+function loop(ts) {
+  requestAnimationFrame(loop);
+
+  // FPS
+  const now = performance.now();
+  fpsArr.push(now);
+  while (fpsArr.length > 1 && fpsArr[fpsArr.length-1] - fpsArr[0] > 1000) fpsArr.shift();
+  if (now - lastFpsTime > 200) {
+    document.getElementById('fps-counter').textContent = fpsArr.length;
+    lastFpsTime = now;
+  }
+
+  if (!S.running || S.scrubbing) {
+    drawSim();
+    return;
+  }
+
+  // Compute dt
+  if (!S.lastTimestamp) { S.lastTimestamp = ts; S.wallStart = ts; }
+  let dt = (ts - S.lastTimestamp) / 1000;
+  S.lastTimestamp = ts;
+  S.wallTime = (ts - S.wallStart) / 1000;
+
+  dt = Math.min(dt, 0.05); // cap
+  dt *= S.speed * S.timeScale;
+
+  // Sub-steps for accuracy at high speed
+  const STEPS = Math.max(1, Math.ceil(S.speed * 4));
+  const subDt = dt / STEPS;
+
+  for (let i = 0; i < STEPS; i++) {
+    [S.theta, S.omega] = rk4(S.theta, S.omega, subDt);
+    if (S.opts.ideal) [S.theta_ideal, S.omega_ideal] = rk4Ideal(S.theta_ideal, S.omega_ideal, subDt);
+    if (S.opts.double) {
+      const [a1, a2] = doublePendAcc(S.theta, S.omega, S.theta2, S.omega2);
+      S.omega  += a1 * subDt;
+      S.omega2 += a2 * subDt;
+      S.theta  += S.omega  * subDt;
+      S.theta2 += S.omega2 * subDt;
+    }
+  }
+
+  S.simTime += dt;
+  S.frameCount++;
+
+  // Audio zero-crossing
+  if (S.opts.audio && S.lastTimestamp) {
+    if (Math.sign(lastAudioTheta) !== Math.sign(S.theta)) playTick();
+    lastAudioTheta = S.theta;
+  }
+
+  // Compute physics
+  const ph = calcPhysics(S.theta, S.omega);
+
+  // Work done
+  const dKE = ph.KE - S.prevKE;
+  S.workDone += dKE;
+  S.prevKE = ph.KE;
+
+  // Trail
+  if (S.opts.trail) {
+    const [px, py] = bobXY();
+    trail.push({x: px, y: py, t: S.simTime});
+    if (trail.length > MAX_TRAIL) trail.shift();
+  }
+
+  // History record (every ~3 frames for performance)
+  if (S.frameCount % 3 === 0) {
+    S.history.push({ t: S.simTime, theta: S.theta, omega: S.omega,
+                     KE: ph.KE, PE: ph.PE, E: ph.E, P: ph.power,
+                     W: S.workDone, v: ph.v });
+    if (S.history.length > S.maxHistory) S.history.shift();
+    document.getElementById('scrubber').value = 100;
+    document.getElementById('scrub-time').textContent = S.simTime.toFixed(2) + ' s';
+  }
+
+  // Update graphs
+  updateGraphs(ph);
+
+  // Update UI
+  updateCards(ph);
+  updateEquations(ph);
+  updateFooter(dt / (S.speed * S.timeScale));
+
+  // Draw
+  drawSim(ph);
+}
+
+// ── Bob XY in canvas coords ────────────────────────────────────────
+function bobXY(theta) {
+  theta = theta ?? S.theta;
+  const cx = simCanvas.width / 2, cy = simCanvas.height * 0.18;
+  const scale = simCanvas.height / (2.5 * Math.max(S.L, 0.5));
+  const pxL = S.L * scale;
+  return [cx + Math.sin(theta) * pxL, cy + Math.cos(theta) * pxL];
+}
+
+// ================================================================
+//   DRAW SIMULATION
+// ================================================================
+function drawSim(ph) {
+  const W = simCanvas.width, H = simCanvas.height;
+  const ctx = simCtx;
+  ctx.clearRect(0, 0, W, H);
+
+  const cx = W/2, cy = H*0.18;
+  const scale = H / (2.5 * Math.max(S.L, 0.5));
+  const pxL = S.L * scale;
+  const bx = cx + Math.sin(S.theta) * pxL;
+  const by = cy + Math.cos(S.theta) * pxL;
+
+  // Grid
+  ctx.strokeStyle = 'rgba(0,229,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < W; i += 40) {
+    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,H); ctx.stroke();
+  }
+  for (let j = 0; j < H; j += 40) {
+    ctx.beginPath(); ctx.moveTo(0,j); ctx.lineTo(W,j); ctx.stroke();
+  }
+
+  // Angle arc
+  const arcR = Math.min(70, pxL * 0.5);
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, Math.PI/2 - S.theta, Math.PI/2, S.theta < 0);
+  ctx.strokeStyle = 'rgba(255,179,0,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Trail
+  if (S.opts.trail && trail.length > 1) {
+    for (let i = 1; i < trail.length; i++) {
+      const t0 = trail[i-1], t1 = trail[i];
+      const alpha = (i / trail.length) * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(t0.x, t0.y); ctx.lineTo(t1.x, t1.y);
+      ctx.strokeStyle = `rgba(0,229,255,${alpha})`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  // Ideal overlay pendulum
+  if (S.opts.ideal) {
+    const ibx = cx + Math.sin(S.theta_ideal) * pxL;
+    const iby = cy + Math.cos(S.theta_ideal) * pxL;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy); ctx.lineTo(ibx, iby);
+    ctx.strokeStyle = 'rgba(57,255,122,0.25)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4,4]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(ibx, iby, 7, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(57,255,122,0.3)'; ctx.fill();
+  }
+
+  // Multi-pendulum extras
+  if (S.opts.multi) {
+    S.extras.forEach(ep => {
+      const [ex, ey] = [cx + Math.sin(ep.theta)*pxL, cy + Math.cos(ep.theta)*pxL];
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ex,ey);
+      ctx.strokeStyle = ep.color + '80'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex, ey, 8, 0, Math.PI*2);
+      ctx.fillStyle = ep.color + '60'; ctx.fill();
+    });
+  }
+
+  // Double pendulum
+  if (S.opts.double) {
+    const L2s = S.L2 * scale;
+    const bx2 = bx + Math.sin(S.theta2) * L2s;
+    const by2 = by + Math.cos(S.theta2) * L2s;
+    // Rod 2
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx2, by2);
+    ctx.strokeStyle = 'rgba(176,96,255,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+    // Bob 2
+    const r2 = 6 + (S.m2/5)*6;
+    const g2 = ctx.createRadialGradient(bx2-r2*.3, by2-r2*.3, 0, bx2, by2, r2*1.5);
+    g2.addColorStop(0, '#e090ff'); g2.addColorStop(1, '#6010cc');
+    ctx.beginPath(); ctx.arc(bx2, by2, r2, 0, Math.PI*2);
+    ctx.fillStyle = g2; ctx.fill();
+    ctx.strokeStyle = 'rgba(176,96,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  // Pivot
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI*2);
+  ctx.fillStyle = '#00e5ff';
+  ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 12;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Rod
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(bx, by);
+  const rodGrad = ctx.createLinearGradient(cx, cy, bx, by);
+  rodGrad.addColorStop(0, 'rgba(0,229,255,0.9)');
+  rodGrad.addColorStop(1, 'rgba(0,229,255,0.4)');
+  ctx.strokeStyle = rodGrad; ctx.lineWidth = 2.5;
+  ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 6;
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // Bob
+  const bobR = 8 + (S.m/5)*10;
+  const grad = ctx.createRadialGradient(bx-bobR*.3, by-bobR*.3, 0, bx, by, bobR*1.6);
+  grad.addColorStop(0, '#80f8ff');
+  grad.addColorStop(0.4, '#00c8e8');
+  grad.addColorStop(1, '#003d55');
+  ctx.beginPath(); ctx.arc(bx, by, bobR, 0, Math.PI*2);
+  ctx.fillStyle = grad;
+  ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 20;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,229,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Velocity vector
+  if (S.opts.vvec && ph) {
+    const vScale = 20;
+    const vx = Math.cos(S.theta) * S.omega * S.L * vScale;
+    const vy = -Math.sin(S.theta) * S.omega * S.L * vScale;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx + vx, by + vy);
+    ctx.strokeStyle = '#39ff7a';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#39ff7a'; ctx.shadowBlur = 8;
+    ctx.stroke(); ctx.shadowBlur = 0;
+    // Arrowhead
+    const angle = Math.atan2(vy, vx);
+    const al = 8;
+    ctx.beginPath();
+    ctx.moveTo(bx+vx, by+vy);
+    ctx.lineTo(bx+vx - al*Math.cos(angle-0.4), by+vy - al*Math.sin(angle-0.4));
+    ctx.lineTo(bx+vx - al*Math.cos(angle+0.4), by+vy - al*Math.sin(angle+0.4));
+    ctx.closePath();
+    ctx.fillStyle = '#39ff7a'; ctx.fill();
+  }
+
+  // Energy trace arc (PE/KE visualization on canvas bottom)
+  if (S.opts.etrace && ph) {
+    const barW = W * 0.28, barH = 7, barY = H - 18, barX = W/2 - barW;
+    const totalE = ph.E || 1;
+    // KE
+    ctx.fillStyle = 'rgba(0,229,255,0.15)'; ctx.fillRect(barX, barY, barW*2, barH);
+    ctx.fillStyle = 'rgba(0,229,255,0.7)';
+    ctx.fillRect(barX, barY, barW * 2 * (ph.KE/totalE), barH);
+    // PE overlay
+    ctx.fillStyle = 'rgba(57,255,122,0.6)';
+    ctx.fillRect(barX + barW*2*(ph.KE/totalE), barY, barW*2*(ph.PE/totalE), barH);
+    ctx.strokeStyle = 'rgba(0,229,255,0.4)'; ctx.lineWidth=1;
+    ctx.strokeRect(barX, barY, barW*2, barH);
+    ctx.fillStyle = 'rgba(100,180,200,0.6)';
+    ctx.font = '9px JetBrains Mono';
+    ctx.fillText('KE', barX+3, barY-2);
+    ctx.fillStyle = 'rgba(57,255,122,0.6)';
+    ctx.fillText('PE', barX + barW*2 - 16, barY-2);
+  }
+
+  // Update overlays
+  document.getElementById('sim-time').textContent = `t = ${S.simTime.toFixed(3)} s`;
+  document.getElementById('angle-badge').textContent = `θ = ${(S.theta*180/Math.PI).toFixed(2)}°`;
+  document.getElementById('sim-mode-badge').textContent = S.running ? '▶ RUNNING' : '⏸ PAUSED';
+}
+
+// ================================================================
+//   GRAPHS
+// ================================================================
+function updateGraphs(ph) {
+  const t = S.simTime;
+  if (S.frameCount % 2 !== 0) return; // every other frame
+
+  pushGraph('g-angle',  { t, v: S.theta * 180/Math.PI });
+  pushGraph('g-omega',  { t, v: S.omega });
+  pushGraph('g-energy', { t, KE: ph.KE, PE: ph.PE, E: ph.E });
+  pushGraph('g-power',  { t, v: ph.power });
+  pushGraph('g-phase',  { x: S.theta, y: S.omega });
+  pushGraph('g-wave',   { t, sin: Math.sin(S.theta), cos: Math.cos(S.theta) });
+  pushGraph('g-work',   { t, v: S.workDone });
+
+  drawAllGraphs(ph);
+}
+
+function pushGraph(id, point) {
+  const g = GRAPHS[id];
+  if (g.frozen) return;
+  g.data.push(point);
+  if (g.data.length > MAX_PTS) g.data.shift();
+}
+
+function drawAllGraphs(ph) {
+  drawLineGraph('g-angle', d => d.v, '#00e5ff', '°');
+  drawLineGraph('g-omega', d => d.v, '#39ff7a', 'rad/s');
+  drawEnergyGraph();
+  drawLineGraph('g-power', d => d.v, '#b060ff', 'W');
+  drawPhaseGraph();
+  drawWaveGraph();
+  drawLineGraph('g-work', d => d.v, '#ff4060', 'J');
+}
+
+function getGraphCanvas(id) {
+  const c = document.getElementById(id);
+  c.width = c.offsetWidth || 320;
+  return [c, c.getContext('2d')];
+}
+
+function drawLineGraph(id, accessor, color, unit) {
+  const g = GRAPHS[id];
+  const [c, ctx] = getGraphCanvas(id);
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const data = g.data;
+  if (data.length < 2) return;
+
+  const vals = data.map(accessor);
+  const minV = Math.min(...vals), maxV = Math.max(...vals);
+  const range = maxV - minV || 1;
+
+  // Grid
+  drawGraphGrid(ctx, W, H, minV, maxV, unit);
+
+  // Line
+  ctx.beginPath();
+  for (let i = 0; i < data.length; i++) {
+    const x = (i / (data.length-1)) * W;
+    const y = H - ((vals[i] - minV) / range) * (H - 16) - 4;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = color; ctx.shadowBlur = 4;
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  // Current dot
+  const lastV = vals[vals.length-1];
+  const lx = W - 1;
+  const ly = H - ((lastV - minV) / range) * (H - 16) - 4;
+  ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI*2);
+  ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 8;
+  ctx.fill(); ctx.shadowBlur = 0;
+
+  // Label
+  ctx.fillStyle = color + 'aa';
+  ctx.font = '8px JetBrains Mono';
+  ctx.fillText(lastV.toFixed(3), W - 54, 10);
+}
+
+function drawEnergyGraph() {
+  const g = GRAPHS['g-energy'];
+  const [c, ctx] = getGraphCanvas('g-energy');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const data = g.data;
+  if (data.length < 2) return;
+
+  const Es = data.map(d => d.E);
+  const maxE = Math.max(...Es) || 1;
+
+  drawGraphGrid(ctx, W, H, 0, maxE, 'J');
+
+  const drawE = (accessor, color) => {
+    ctx.beginPath();
+    for (let i = 0; i < data.length; i++) {
+      const x = (i/(data.length-1))*W;
+      const y = H - (accessor(data[i])/maxE)*(H-16) - 4;
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = 1.2;
+    ctx.shadowColor = color; ctx.shadowBlur = 3;
+    ctx.stroke(); ctx.shadowBlur = 0;
+  };
+  drawE(d=>d.KE, '#00e5ff');
+  drawE(d=>d.PE, '#39ff7a');
+  drawE(d=>d.E,  '#ffb30088');
+
+  ctx.font = '8px JetBrains Mono';
+  ctx.fillStyle = '#00e5ff88'; ctx.fillText('KE', 3, 10);
+  ctx.fillStyle = '#39ff7a88'; ctx.fillText('PE', 20, 10);
+  ctx.fillStyle = '#ffb30088'; ctx.fillText('E', 37, 10);
+}
+
+function drawPhaseGraph() {
+  const g = GRAPHS['g-phase'];
+  const [c, ctx] = getGraphCanvas('g-phase');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const data = g.data;
+  if (data.length < 2) return;
+
+  const xs = data.map(d=>d.x), ys = data.map(d=>d.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), rangeX = maxX-minX||1;
+  const minY = Math.min(...ys), maxY = Math.max(...ys), rangeY = maxY-minY||1;
+
+  // Axes
+  ctx.strokeStyle = 'rgba(0,229,255,0.1)'; ctx.lineWidth=1;
+  const midX = W/2, midY = H/2;
+  ctx.beginPath(); ctx.moveTo(0,midY); ctx.lineTo(W,midY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(midX,0); ctx.lineTo(midX,H); ctx.stroke();
+
+  ctx.beginPath();
+  for (let i = 0; i < data.length; i++) {
+    const px = ((data[i].x - minX)/rangeX)*(W-8)+4;
+    const py = H - ((data[i].y - minY)/rangeY)*(H-8) - 4;
+    i===0 ? ctx.moveTo(px,py) : ctx.lineTo(px,py);
+  }
+  const grad = ctx.createLinearGradient(0,0,W,H);
+  grad.addColorStop(0, '#b060ff88');
+  grad.addColorStop(0.5, '#00e5ffaa');
+  grad.addColorStop(1, '#39ff7a88');
+  ctx.strokeStyle = grad; ctx.lineWidth = 1.5; ctx.stroke();
+
+  // Labels
+  ctx.fillStyle = 'rgba(0,229,255,0.4)'; ctx.font = '8px JetBrains Mono';
+  ctx.fillText('θ →', W-22, midY-3);
+  ctx.fillText('↑ ω', midX+3, 10);
+}
+
+function drawWaveGraph() {
+  const g = GRAPHS['g-wave'];
+  const [c, ctx] = getGraphCanvas('g-wave');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const data = g.data;
+  if (data.length < 2) return;
+
+  drawGraphGrid(ctx, W, H, -1, 1, '');
+
+  ['sin','cos'].forEach((key, ki) => {
+    const color = ki===0 ? '#00e5ff' : '#ffb300';
+    ctx.beginPath();
+    for (let i = 0; i < data.length; i++) {
+      const x = (i/(data.length-1))*W;
+      const y = H/2 - data[i][key]*(H/2 - 6);
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = 1.2;
+    ctx.shadowColor = color; ctx.shadowBlur = 3;
+    ctx.stroke(); ctx.shadowBlur = 0;
+  });
+
+  ctx.font='8px JetBrains Mono';
+  ctx.fillStyle='#00e5ffaa'; ctx.fillText('sin', 3, 10);
+  ctx.fillStyle='#ffb300aa'; ctx.fillText('cos', 24, 10);
+}
+
+function drawGraphGrid(ctx, W, H, minV, maxV, unit) {
+  ctx.strokeStyle = 'rgba(0,229,255,0.05)'; ctx.lineWidth=1;
+  for (let i=1;i<4;i++) {
+    const y = (i/4)*H;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.fillStyle='rgba(0,229,255,0.25)'; ctx.font='8px JetBrains Mono';
+  ctx.fillText(maxV.toFixed(2), 2, 10);
+  ctx.fillText(minV.toFixed(2), 2, H-2);
+}
+
+// ================================================================
+//   UPDATE UI
+// ================================================================
+function updateCards(ph) {
+  const vals = {
+    KE: ph.KE, PE: ph.PE, E: ph.E, P: ph.power,
+    W: S.workDone, v: ph.v, omega: ph.omega,
+    alpha: ph.alpha, disp: ph.disp, freq: ph.freq,
+    period: ph.period, mom: ph.mom, tension: ph.tension,
+    theta: ph.theta,
+  };
+
+  CARDS.forEach(c => {
+    const val = vals[c.id] ?? 0;
+    const prev = S.prev[c.id] ?? val;
+    const diff = val - prev;
+    S.prev[c.id] = val;
+
+    const mm = S.minmax[c.id];
+    if (val < mm.min) mm.min = val;
+    if (val > mm.max) mm.max = val;
+
+    const el = document.getElementById('dcv-' + c.id);
+    if (!el) return;
+    const formatted = formatVal(val);
+    if (el.textContent !== formatted) {
+      el.textContent = formatted;
+      el.className = 'dc-val ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '');
+    }
+
+    const de = document.getElementById('dcd-' + c.id);
+    if (de) {
+      const sign = diff >= 0 ? '+' : '';
+      de.innerHTML = `<span class="${diff>=0?'diff-pos':'diff-neg'}">${sign}${formatVal(diff)}</span>`;
+    }
+
+    const me = document.getElementById('dcm-' + c.id);
+    if (me) {
+      me.textContent = `↑${formatVal(mm.max)} ↓${formatVal(mm.min)}`;
+    }
+  });
+}
+
+function formatVal(v) {
+  if (!isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a === 0) return '0.000';
+  if (a >= 1000) return v.toExponential(2);
+  if (a >= 100)  return v.toFixed(2);
+  if (a >= 10)   return v.toFixed(3);
+  if (a >= 1)    return v.toFixed(4);
+  return v.toFixed(5);
+}
+
+function updateEquations(ph) {
+  const th = S.theta, om = S.omega;
+  const sinT = Math.sin(th).toFixed(4), cosT = Math.cos(th).toFixed(4);
+
+  document.getElementById('eq-eom').innerHTML =
+    `d²θ/dt² = −<span class="hl">(${S.g.toFixed(2)}/${S.L.toFixed(2)})</span>·sin(θ) − <span class="hl2">${S.b.toFixed(3)}</span>·ω`;
+
+  document.getElementById('eq-theta').innerHTML =
+    `θ = <span class="hl">${(th*180/Math.PI).toFixed(3)}°</span> = <span class="hl2">${th.toFixed(5)} rad</span>`;
+
+  document.getElementById('eq-sincos').innerHTML =
+    `sin(θ) = <span class="hl">${sinT}</span> &nbsp; cos(θ) = <span class="hl2">${cosT}</span>`;
+
+  document.getElementById('eq-period').innerHTML =
+    `T = 2π√(L/g) = <span class="hl">${ph.period.toFixed(4)} s</span>  &nbsp; f = <span class="hl2">${ph.freq.toFixed(4)} Hz</span>`;
+
+  document.getElementById('eq-energy').innerHTML =
+    `KE=<span class="hl">${ph.KE.toFixed(4)}J</span>  PE=<span class="hl3">${ph.PE.toFixed(4)}J</span>  E=<span class="hl2">${ph.E.toFixed(4)}J</span>`;
+
+  document.getElementById('eq-power').innerHTML =
+    `P = τ·ω = <span class="hl">${ph.power.toFixed(4)} W</span>`;
+
+  document.getElementById('eq-tension').innerHTML =
+    `T = m(g·cosθ + Lω²) = <span class="hl">${ph.tension.toFixed(4)} N</span>`;
+
+  document.getElementById('eq-rk4').innerHTML =
+    `dt=${(S.speed*S.timeScale*0.016).toFixed(5)}s  steps=4  θ'=${S.omega.toFixed(5)}`;
+}
+
+function updateFooter(rawDt) {
+  document.getElementById('f-step').textContent  = (rawDt * 1000).toFixed(3);
+  document.getElementById('f-simt').textContent  = S.simTime.toFixed(3);
+  document.getElementById('f-wallt').textContent = S.wallTime.toFixed(3);
+  document.getElementById('f-frames').textContent = S.frameCount;
+  document.getElementById('f-rkerr').textContent  = '~1e-8';
+  const Q = S.b > 0 ? (Math.sqrt(S.m*S.L*S.g)/S.b).toFixed(2) : '∞';
+  document.getElementById('f-qfactor').textContent = Q;
+}
+
+// ================================================================
+//   CONTROLS
+// ================================================================
+function togglePlay() {
+  S.running = !S.running;
+  S.lastTimestamp = null;
+  const btn = document.getElementById('btn-play');
+  btn.textContent = S.running ? '⏸ PAUSE' : '▶ PLAY';
+  btn.classList.toggle('btn-primary', S.running);
+  document.getElementById('hm-mode').textContent = 'MODE: ' + (S.running ? 'RUNNING' : 'PAUSED');
+}
+
+function resetSim() {
+  S.theta  = S.theta0;
+  S.omega  = 0;
+  S.theta_ideal = S.theta0;
+  S.omega_ideal = 0;
+  S.theta2 = Math.PI/4; S.omega2 = 0;
+  S.simTime = 0;
+  S.wallTime = 0;
+  S.frameCount = 0;
+  S.workDone = 0;
+  S.prevKE = 0;
+  S.lastTimestamp = null;
+  S.wallStart = null;
+  S.history = [];
+  trail = [];
+  Object.keys(GRAPHS).forEach(k => GRAPHS[k].data = []);
+  Object.keys(S.minmax).forEach(k => S.minmax[k] = { min: Infinity, max: -Infinity });
+  if (!S.running) S.running = true;
+  document.getElementById('btn-play').textContent = '⏸ PAUSE';
+  document.getElementById('btn-play').classList.add('btn-primary');
+  // Update angle slider to reflect reset
+  document.getElementById('scrubber').value = 100;
+}
+
+function setSlow(mult) {
+  document.getElementById('sl-speed').value = mult;
+  document.getElementById('vl-speed').textContent = mult.toFixed(2) + '×';
+  S.speed = mult;
+}
+
+function clearGraphs() {
+  Object.keys(GRAPHS).forEach(k => GRAPHS[k].data = []);
+}
+
+function clearGraph(id) {
+  GRAPHS[id].data = [];
+}
+
+function freezeGraph(id) {
+  GRAPHS[id].frozen = !GRAPHS[id].frozen;
+}
+
+function toggleOpt(key) {
+  S.opts[key] = !S.opts[key];
+  const el = document.getElementById('tog-' + key);
+  if (el) el.classList.toggle('on', S.opts[key]);
+
+  // Side effects
+  if (key === 'multi' && S.opts.multi) initExtras();
+  if (key === 'audio' && S.opts.audio) initAudio();
+}
+
+function setPreset(name) {
+  const presets = {
+    earth:   9.81,
+    moon:    1.62,
+    mars:    3.72,
+    jupiter: 24.79,
+    sun:     274.0,
+    space:   0.001,
+  };
+  const g = presets[name];
+  if (!g) return;
+  // Clamp to slider range
+  const clamped = Math.min(30, g);
+  document.getElementById('sl-gravity').value = clamped;
+  document.getElementById('vl-gravity').textContent = clamped.toFixed(2);
+  S.g = g; // allow beyond slider range
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('preset-' + name)?.classList.add('active');
+}
+
+// ================================================================
+//   DRAG
+// ================================================================
+function initDrag() {
+  const canvas = simCanvas;
+
+  function getTheta(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width  / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const mx = (e.clientX - rect.left) * scaleX;
+    const my = (e.clientY - rect.top)  * scaleY;
+    const cx = canvas.width/2, cy = canvas.height*0.18;
+    return Math.atan2(mx - cx, my - cy);
+  }
+
+  function startDrag(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const mx = ((e.touches?e.touches[0].clientX:e.clientX) - rect.left) * scaleX;
+    const my = ((e.touches?e.touches[0].clientY:e.clientY) - rect.top)  * scaleY;
+    const [bx, by] = bobXY();
+    if (Math.hypot(mx-bx, my-by) < 30) {
+      S.dragging = true;
+      S.omega = 0;
+      canvas.style.cursor = 'grabbing';
+    }
+  }
+
+  function moveDrag(e) {
+    if (!S.dragging) return;
+    e.preventDefault();
+    const ce = e.touches ? e.touches[0] : e;
+    S.theta = getTheta(ce);
+    S.omega = 0;
+  }
+
+  function endDrag() {
+    S.dragging = false;
+    simCanvas.style.cursor = 'crosshair';
+  }
+
+  canvas.addEventListener('mousedown',  startDrag);
+  canvas.addEventListener('mousemove',  moveDrag);
+  canvas.addEventListener('mouseup',    endDrag);
+  canvas.addEventListener('touchstart', startDrag, { passive: false });
+  canvas.addEventListener('touchmove',  moveDrag,  { passive: false });
+  canvas.addEventListener('touchend',   endDrag);
+}
+
+// ================================================================
+//   RESIZE
+// ================================================================
+function resizeCanvas() {
+  const wrap = document.getElementById('sim-wrap');
+  simCanvas.width  = wrap.offsetWidth;
+  simCanvas.height = wrap.offsetHeight;
+}
+
+// ================================================================
+//   MULTI-PENDULUM EXTRAS
+// ================================================================
+function initExtras() {
+  S.extras = [
+    { theta: Math.PI/6 * 1.1, omega: 0, L: S.L, color: '#ffb300' },
+    { theta: Math.PI/6 * 0.9, omega: 0, L: S.L * 1.05, color: '#ff4060' },
+  ];
+}
+
+// Update extras in loop (called separately if multi mode active)
+function updateExtras(subDt) {
+  S.extras.forEach(ep => {
+    const sinTh = Math.sin(ep.theta);
+    const alpha = -(S.g / ep.L) * sinTh - (S.b/S.m)*ep.omega;
+    ep.omega += alpha * subDt;
+    ep.theta += ep.omega * subDt;
+  });
+}
+
+// Override loop to also step extras
+const origRk4 = rk4;
+// (inline in loop via conditional above)
+
+// ================================================================
+//   AUDIO
+// ================================================================
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function playTick() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.frequency.value = 660;
+  osc.type = 'sine';
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+}
+
+// ================================================================
+//   TOOLTIPS
+// ================================================================
+function initTooltips() {
+  const tip = document.getElementById('tooltip');
+  document.querySelectorAll('[data-tip]').forEach(el => {
+    el.addEventListener('mouseenter', e => {
+      tip.textContent = el.dataset.tip;
+      tip.classList.add('show');
+    });
+    el.addEventListener('mousemove', e => {
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top  = (e.clientY - 28) + 'px';
+    });
+    el.addEventListener('mouseleave', () => tip.classList.remove('show'));
+  });
+}
+
+// ================================================================
+//   TIMELINE SCRUBBER
+// ================================================================
+document.getElementById('scrubber').addEventListener('input', function() {
+  const pct = this.value / 100;
+  const idx = Math.floor(pct * (S.history.length - 1));
+  if (S.history.length < 2) return;
+  const snap = S.history[Math.max(0, idx)];
+  S.theta = snap.theta;
+  S.omega = snap.omega;
+  document.getElementById('scrub-time').textContent = snap.t.toFixed(2) + ' s';
+  S.scrubbing = (this.value < 99.9);
+});
+
+// ================================================================
+//   MODAL
+// ================================================================
+function showModal() {
+  document.getElementById('harmonic-modal').classList.add('show');
+}
+
+// ================================================================
+//   EXPORT
+// ================================================================
+function exportCSV() {
+  const rows = ['time,theta_deg,omega_rad_s,KE_J,PE_J,E_total_J,power_W,work_J,velocity_m_s'];
+  S.history.forEach(h => {
+    rows.push(`${h.t.toFixed(4)},${(h.theta*180/Math.PI).toFixed(4)},${h.omega.toFixed(5)},${h.KE.toFixed(5)},${h.PE.toFixed(5)},${h.E.toFixed(5)},${h.P.toFixed(5)},${h.W.toFixed(5)},${h.v.toFixed(5)}`);
+  });
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `pendulum_data_${Date.now()}.csv`;
+  a.click();
+  flashExport();
+}
+
+function exportGraph() {
+  const c = document.getElementById('sim-canvas');
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = `pendulum_sim_${Date.now()}.png`;
+  a.click();
+  flashExport();
+}
+
+function flashExport() {
+  const el = document.getElementById('export-flash');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+// ================================================================
+//   FULLSCREEN
+// ================================================================
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+// ================================================================
+//   SLIDER → S SYNC (called from initSliders above)
+//   Also wire angle slider to reset theta on change
+// ================================================================
+document.getElementById('sl-angle').addEventListener('input', function() {
+  S.theta0 = +this.value * Math.PI / 180;
+  if (!S.running) {
+    S.theta = S.theta0;
+    S.omega = 0;
+  }
+});
+
+// Length/mass/gravity instant update already handled via closures
+
+// ================================================================
+//   KICK OFF
+// ================================================================
+init();
+
+// Update multi extras inside the main loop patch
+const _origLoop = loop;
+function loopPatched(ts) {
+  // Already called via requestAnimationFrame above
+}
+
+// Patch extras into RK4 loop by extending the loop
+// (extras update injected here since JS is single-threaded)
+const RAFHandle = { id: null };
+
+function loopMain(ts) {
+  RAFHandle.id = requestAnimationFrame(loopMain);
+
+  // FPS
+  const now = performance.now();
+  fpsArr.push(now);
+  while (fpsArr.length > 1 && fpsArr[fpsArr.length-1] - fpsArr[0] > 1000) fpsArr.shift();
+  if (now - lastFpsTime > 200) {
+    document.getElementById('fps-counter').textContent = fpsArr.length;
+    lastFpsTime = now;
+  }
+
+  if (!S.running || S.scrubbing) { drawSim(); return; }
+
+  if (!S.lastTimestamp) { S.lastTimestamp = ts; S.wallStart = ts; }
+  let dt = (ts - S.lastTimestamp) / 1000;
+  S.lastTimestamp = ts;
+  S.wallTime = (ts - S.wallStart) / 1000;
+  dt = Math.min(dt, 0.05);
+  dt *= S.speed * S.timeScale;
+
+  const STEPS = Math.max(1, Math.ceil(S.speed * 4));
+  const subDt = dt / STEPS;
+
+  for (let i = 0; i < STEPS; i++) {
+    [S.theta, S.omega] = rk4(S.theta, S.omega, subDt);
+    if (S.opts.ideal) [S.theta_ideal, S.omega_ideal] = rk4Ideal(S.theta_ideal, S.omega_ideal, subDt);
+    if (S.opts.multi) updateExtras(subDt);
+    if (S.opts.double) {
+      const [a1, a2] = doublePendAcc(S.theta, S.omega, S.theta2, S.omega2);
+      S.omega  += a1 * subDt; S.omega2 += a2 * subDt;
+      S.theta  += S.omega  * subDt; S.theta2 += S.omega2 * subDt;
+    }
+  }
+
+  S.simTime += dt;
+  S.frameCount++;
+
+  if (S.opts.audio) {
+    if (Math.sign(lastAudioTheta) !== Math.sign(S.theta)) playTick();
+    lastAudioTheta = S.theta;
+  }
+
+  const ph = calcPhysics(S.theta, S.omega);
+  const dKE = ph.KE - S.prevKE;
+  S.workDone += dKE; S.prevKE = ph.KE;
+
+  if (S.opts.trail) {
+    const [px, py] = bobXY();
+    trail.push({ x: px, y: py, t: S.simTime });
+    if (trail.length > MAX_TRAIL) trail.shift();
+  }
+
+  if (S.frameCount % 3 === 0) {
+    S.history.push({ t: S.simTime, theta: S.theta, omega: S.omega,
+                     KE: ph.KE, PE: ph.PE, E: ph.E, P: ph.power,
+                     W: S.workDone, v: ph.v });
+    if (S.history.length > S.maxHistory) S.history.shift();
+    document.getElementById('scrubber').value = 100;
+    document.getElementById('scrub-time').textContent = S.simTime.toFixed(2) + ' s';
+  }
+
+  updateGraphs(ph);
+  updateCards(ph);
+  updateEquations(ph);
+  updateFooter(dt / Math.max(S.speed * S.timeScale, 0.001));
+  drawSim(ph);
+}
+
+// Cancel the first RAF started by `loop` and restart with `loopMain`
+// (We define both then only start one)
+cancelAnimationFrame(0); // no-op
+requestAnimationFrame(loopMain);
+
+</script>
+</body>
+</html>
